@@ -1,0 +1,98 @@
+service: serverless-rest-api-with-dynamodb
+
+frameworkVersion: ">=3.0.0"
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  architecture: arm64
+  stage: ${opt:stage, 'dev'}
+  region: ${opt:region, 'us-east-1'}
+  environment:
+    DYNAMODB_TABLE: ${self:service}-${self:provider.stage}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:Query
+            - dynamodb:Scan
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+          Resource: "arn:aws:dynamodb:${self:provider.region}:*:table/${self:provider.environment.DYNAMODB_TABLE}"
+
+layers:
+  dependencies:
+    path: layer
+    name: ${self:service}-dependencies-${self:provider.stage}
+    description: Shared dependencies for all functions
+    compatibleRuntimes:
+      - nodejs20.x
+    compatibleArchitectures:
+      - arm64
+
+functions:
+  create:
+    handler: todos/create.create
+    layers:
+      - !Ref DependenciesLambdaLayer
+    events:
+      - http:
+          path: todos
+          method: post
+          cors: true
+  list:
+    handler: todos/list.list
+    layers:
+      - !Ref DependenciesLambdaLayer
+    events:
+      - http:
+          path: todos
+          method: get
+          cors: true
+  get:
+    handler: todos/get.get
+    layers:
+      - !Ref DependenciesLambdaLayer
+    events:
+      - http:
+          path: todos/{id}
+          method: get
+          cors: true
+  update:
+    handler: todos/update.update
+    layers:
+      - !Ref DependenciesLambdaLayer
+    events:
+      - http:
+          path: todos/{id}
+          method: put
+          cors: true
+  delete:
+    handler: todos/delete.delete
+    layers:
+      - !Ref DependenciesLambdaLayer
+    events:
+      - http:
+          path: todos/{id}
+          method: delete
+          cors: true
+
+resources:
+  Resources:
+    TodosDynamoDbTable:
+      Type: 'AWS::DynamoDB::Table'
+      DeletionPolicy: Retain
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+        ProvisionedThroughput:
+          ReadCapacityUnits: 1
+          WriteCapacityUnits: 1
+        TableName: ${self:provider.environment.DYNAMODB_TABLE}
